@@ -1,0 +1,12 @@
+# Core web framework
+fastapi==0.141.1
+uvicorn[standard]==0.52.1
+
+# Realtime transport (chat streaming to frontend)
+python-socketio==5.16.3
+
+# Config
+python-dotenv==1.2.2
+
+# Google Gemini SDK (AI brain)
+google-genai==2.16.0
