@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Rajdhani:wght@400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -10,5 +12,4 @@ body {
   margin: 0;
   background-color: #050b14;
   color: #e6f6ff;
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
 }
