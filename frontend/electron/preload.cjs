@@ -1,4 +1,4 @@
-import { contextBridge } from 'electron';
+const { contextBridge } = require('electron');
 
 // Bridge for main <-> renderer communication. Kept empty for now;
 // Phase 4 (desktop automation) will expose specific, whitelisted

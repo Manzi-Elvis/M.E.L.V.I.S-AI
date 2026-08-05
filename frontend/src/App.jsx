@@ -7,12 +7,12 @@ import CapabilitiesPanel from './components/CapabilitiesPanel';
 import AIAvatarCore from './components/AIAvatarCore';
 import MicButton from './components/MicButton';
 import ChatInputBar from './components/ChatInputBar';
+import { useChat } from './hooks/useChat';
 
 export default function App() {
-  function handleSend(message) {
-    // Phase 2 wires this into the real backend over Socket.IO.
-    console.log('[melvis] send:', message);
-  }
+  const { connected, lastReply, thinking, error, sendMessage } = useChat();
+
+  const quoteText = error ? `Error: ${error}` : thinking ? 'Thinking…' : lastReply;
 
   return (
     <div className="flex h-screen w-screen flex-col gap-6 overflow-hidden bg-[#050b14] p-6">
@@ -24,8 +24,8 @@ export default function App() {
       <main className="grid flex-1 grid-cols-[280px_1fr_280px] gap-6 overflow-hidden">
         <div className="flex flex-col gap-6 overflow-hidden">
           <SystemStatusPanel />
-          <OnlineWaveformPanel />
-          <QuotePanel text="I am here to assist you. How can I help you today?" />
+          <OnlineWaveformPanel active={connected} />
+          <QuotePanel text={quoteText} />
         </div>
 
         <AIAvatarCore />
@@ -37,7 +37,7 @@ export default function App() {
       </main>
 
       <footer>
-        <ChatInputBar onSend={handleSend} />
+        <ChatInputBar onSend={sendMessage} disabled={thinking} />
       </footer>
     </div>
   );
