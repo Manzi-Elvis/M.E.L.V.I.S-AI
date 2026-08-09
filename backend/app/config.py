@@ -17,7 +17,10 @@ class Settings:
         "CORS_ORIGINS", "http://localhost:5173"
     ).split(",")
     gemini_api_key: str | None = os.getenv("GEMINI_API_KEY")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+    gemini_live_model: str = os.getenv(
+        "GEMINI_LIVE_MODEL", "gemini-2.5-flash-native-audio-preview-12-2025"
+    )
 
 
 settings = Settings()
