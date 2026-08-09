@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.gemini_service import GeminiService
+from app.voice_service import VoiceSession
 
 fastapi_app = FastAPI(title=settings.app_name, version="0.1.0")
 
@@ -34,6 +35,9 @@ gemini_service = (
     else None
 )
 
+voice_sessions: dict[str, VoiceSession] = {}
+_chunk_counts: dict[str, int] = {}
+
 
 @sio.event
 async def connect(sid, environ):
@@ -47,6 +51,10 @@ async def disconnect(sid):
     print(f"[socket.io] client disconnected: {sid}")
     if gemini_service:
         gemini_service.end_chat(sid)
+    _chunk_counts.pop(sid, None)
+    session = voice_sessions.pop(sid, None)
+    if session:
+        await session.close()
 
 
 @sio.on("chat:message")
@@ -63,8 +71,70 @@ async def handle_chat_message(sid, data):
         loop = asyncio.get_event_loop()
         reply = await loop.run_in_executor(None, gemini_service.send_message, sid, message)
         await sio.emit("chat:response", {"message": reply}, to=sid)
-    except Exception as exc:  # surfaced to the UI rather than silently dropped
+    except Exception as exc:
         await sio.emit("chat:error", {"error": str(exc)}, to=sid)
+
+
+@sio.on("voice:start")
+async def handle_voice_start(sid, data=None):
+    print(f"[voice] start requested by {sid}")
+    if not settings.gemini_api_key:
+        await sio.emit("voice:error", {"error": "GEMINI_API_KEY not configured on the server"}, to=sid)
+        return
+
+    existing = voice_sessions.pop(sid, None)
+    if existing:
+        await existing.close()
+    _chunk_counts[sid] = 0
+
+    session = VoiceSession(api_key=settings.gemini_api_key, model=settings.gemini_live_model)
+    voice_sessions[sid] = session
+
+    async def on_audio_chunk(chunk: bytes):
+        await sio.emit("voice:audio_response", chunk, to=sid)
+
+    async def on_turn_complete():
+        print(f"[voice] turn complete for {sid}")
+        await sio.emit("voice:turn_complete", to=sid)
+        if session.is_stopping:
+            popped = voice_sessions.pop(sid, None)
+            if popped:
+                await popped.close()
+
+    async def on_error(message: str):
+        print(f"[voice] session error for {sid}: {message}")
+        await sio.emit("voice:error", {"error": message}, to=sid)
+
+    try:
+        await session.start(on_audio_chunk, on_turn_complete, on_error)
+        print(f"[voice] session started for {sid}")
+        await sio.emit("voice:ready", to=sid)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        voice_sessions.pop(sid, None)
+        await sio.emit("voice:error", {"error": "failed to start voice session (see server logs)"}, to=sid)
+
+@sio.on("voice:audio_chunk")
+async def handle_voice_audio_chunk(sid, data):
+    session = voice_sessions.get(sid)
+    if session and data:
+        _chunk_counts[sid] = _chunk_counts.get(sid, 0) + 1
+        if _chunk_counts[sid] % 10 == 0 or _chunk_counts[sid] == 1:
+            print(f"[voice] received chunk #{_chunk_counts[sid]} from {sid}, {len(data)} bytes")
+        try:
+            await session.send_audio_chunk(data)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+
+@sio.on("voice:stop")
+async def handle_voice_stop(sid, data=None):
+    print(f"[voice] stop requested by {sid}, total chunks sent: {_chunk_counts.get(sid, 0)}")
+    session = voice_sessions.get(sid)
+    if session:
+        session.request_stop()
 
 
 app = socketio.ASGIApp(sio, other_asgi_app=fastapi_app)

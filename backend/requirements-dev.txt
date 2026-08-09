@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Only needed for local smoke-test scripts (test_voice_relay.py uses
+# socketio.AsyncClient, which needs aiohttp for the websocket transport)
+aiohttp
