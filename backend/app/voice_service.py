@@ -27,7 +27,15 @@ class VoiceSession:
         on_turn_complete: Callable[[], Awaitable[None]],
         on_error: Callable[[str], Awaitable[None]],
     ) -> None:
-        config = types.LiveConnectConfig(response_modalities=[types.Modality.AUDIO])
+        config = types.LiveConnectConfig(
+            response_modalities=[types.Modality.AUDIO],
+            realtime_input_config=types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(
+                    disabled=False,
+                    silence_duration_ms=600,
+                )
+            ),
+        )
         self._session_cm = self._client.aio.live.connect(model=self._model, config=config)
         self._session = await self._session_cm.__aenter__()
         self._receive_task = asyncio.create_task(
@@ -37,10 +45,6 @@ class VoiceSession:
     async def _receive_loop(self, on_audio_chunk, on_turn_complete, on_error):
         try:
             async for response in self._session.receive():
-                print(
-                    f"[voice] raw response: data={len(response.data) if response.data else 0} bytes, "
-                    f"server_content={response.server_content}"
-                )
                 if response.data:
                     await on_audio_chunk(response.data)
                 if response.server_content and response.server_content.turn_complete:
@@ -49,7 +53,7 @@ class VoiceSession:
             pass
         except Exception as exc:  # surfaced to the client rather than dropped
             await on_error(str(exc))
-
+            
     async def send_audio_chunk(self, pcm_bytes: bytes) -> None:
         if self._session and not self._stopping:
             await self._session.send_realtime_input(
@@ -68,8 +72,15 @@ class VoiceSession:
     async def close(self) -> None:
         if self._receive_task:
             self._receive_task.cancel()
+            try:
+                await self._receive_task
+            except BaseException:
+                pass
             self._receive_task = None
         if self._session_cm:
-            await self._session_cm.__aexit__(None, None, None)
+            try:
+                await self._session_cm.__aexit__(None, None, None)
+            except Exception:
+                pass
             self._session_cm = None
             self._session = None

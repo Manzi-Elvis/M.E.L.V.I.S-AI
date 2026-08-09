@@ -8,11 +8,30 @@ import AIAvatarCore from './components/AIAvatarCore';
 import MicButton from './components/MicButton';
 import ChatInputBar from './components/ChatInputBar';
 import { useChat } from './hooks/useChat';
+import { useVoice } from './hooks/useVoice';
 
 export default function App() {
-  const { connected, lastReply, thinking, error, sendMessage } = useChat();
+  const { connected, lastReply, thinking, error: chatError, sendMessage } = useChat();
+  const { listening, speaking, error: voiceError, startListening, stopListening } = useVoice();
 
-  const quoteText = error ? `Error: ${error}` : thinking ? 'Thinking…' : lastReply;
+  const activeError = voiceError || chatError;
+  const quoteText = activeError
+    ? `Error: ${activeError}`
+    : speaking
+      ? 'Speaking…'
+      : listening
+        ? 'Listening…'
+        : thinking
+          ? 'Thinking…'
+          : lastReply;
+
+  function handleMicClick() {
+    if (listening) {
+      stopListening();
+    } else {
+      startListening();
+    }
+  }
 
   return (
     <div className="flex h-screen w-screen flex-col gap-6 overflow-hidden bg-[#050b14] p-6">
@@ -32,7 +51,7 @@ export default function App() {
 
         <div className="flex flex-col items-end justify-between gap-6">
           <CapabilitiesPanel />
-          <MicButton />
+          <MicButton onClick={handleMicClick} listening={listening} />
         </div>
       </main>
 
